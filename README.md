@@ -28,7 +28,7 @@ Copy the export into `App/MiniKey/` or the root of the card and open MiniKey; th
 - **A** shows a code large; there **UP**/**DOWN** go to the other accounts.
 - **X** searches the names; **B** lists every account again.
 - **L2**/**R2** jump a letter when sorted by name, or to the top and the bottom.
-- **Y** imports more accounts, changes the code, renames or removes an account, or opens Options: auto-lock after 1, 3, 5 or 10 minutes, hide the next code, sort by name.
+- **Y** imports more accounts, changes the code, renames, removes or pins an account to the top, or opens Options: auto-lock after 1, 3, 5 or 10 minutes, hide the next code, sort by name.
 - **SELECT** changes the look; **B** locks.
 
 ## Security

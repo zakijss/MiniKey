@@ -199,7 +199,7 @@ func TestRaisingAutoLockStillLocks(t *testing.T) {
 	a.input = a.watch(in)
 	done := make(chan bool)
 	go func() { done <- a.settings() }()
-	for range 4 { // down to Auto-lock, at once
+	for range 5 { // down to Auto-lock, at once
 		in <- ui.Event{Button: ui.Down, Pressed: true}
 	}
 	time.Sleep(2 * time.Second) // left alone (the menu's own timer counts minutes)

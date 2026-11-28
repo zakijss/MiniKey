@@ -72,21 +72,26 @@ func saveSettings(dir string, s Settings) error {
 	return atomicfile.Write(filepath.Join(dir, "settings.json"), append(b, '\n'), 0644)
 }
 
-// order is the accounts' indexes in the order the list shows them.
+// order is the accounts' indexes in the order the list shows them: the
+// pinned ones first, then the rest, each part A to Z when byName is set.
 func order(accts []Account, byName bool) []int {
 	idx := make([]int, len(accts))
 	for i := range idx {
 		idx[i] = i
 	}
-	if byName {
-		sort.SliceStable(idx, func(i, j int) bool {
-			a, b := accts[idx[i]], accts[idx[j]]
-			if ta, tb := strings.ToLower(a.Title()), strings.ToLower(b.Title()); ta != tb {
-				return ta < tb
-			}
-			return strings.ToLower(a.Name) < strings.ToLower(b.Name)
-		})
-	}
+	sort.SliceStable(idx, func(i, j int) bool {
+		a, b := accts[idx[i]], accts[idx[j]]
+		if a.Pinned != b.Pinned {
+			return a.Pinned
+		}
+		if !byName {
+			return false
+		}
+		if ta, tb := strings.ToLower(a.Title()), strings.ToLower(b.Title()); ta != tb {
+			return ta < tb
+		}
+		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+	})
 	return idx
 }
 

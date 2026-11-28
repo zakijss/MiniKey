@@ -6,6 +6,23 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Options pins the selected account to the top of the list, in either sort order, and unpins it. The pin is kept in the vault, and importing the account again keeps it.
+- A code's own screen shows where the account is in the list, such as "2 of 3", for going through them with UP and DOWN.
+
+### Changed
+
+- Mozilla's root certificates as of 23 November 2026, for the clock check (MiniDeck 1.3.1).
+
+### Fixed
+
+- Changing Sort accounts, renaming an account or importing more no longer moves the selection to another account, so Rename and Remove in Options still name the one chosen in the list.
+- A name of only spaces is no longer accepted when renaming an account.
+- The note under "Unlocking…" and "Saving…" wraps instead of running off both edges of the screen.
+- An account without a service name no longer shows its name twice on its own screen and under Remove.
+- The dots of the unlock code sit on the pixel grid.
+
 ## [1.2.0] - 2026-11-19
 
 ### Added

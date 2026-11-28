@@ -98,6 +98,14 @@ func TestOrder(t *testing.T) {
 	if got := order(accts, true); !equal(got, []int{2, 3, 0, 1}) {
 		t.Errorf("by name: %v", got)
 	}
+	// pinned accounts come first, in either order
+	accts[1].Pinned, accts[3].Pinned = true, true
+	if got := order(accts, false); !equal(got, []int{1, 3, 0, 2}) {
+		t.Errorf("imported, pinned: %v", got)
+	}
+	if got := order(accts, true); !equal(got, []int{3, 1, 2, 0}) {
+		t.Errorf("by name, pinned: %v", got)
+	}
 	if len(order(nil, true)) != 0 {
 		t.Error("no accounts")
 	}
@@ -121,8 +129,8 @@ func TestSortedList(t *testing.T) {
 	scr, _ := lookScreen(t)
 	dir := t.TempDir()
 	a := &app{scr: scr, dir: dir, accts: append([]Account(nil), lookAccts...)}
-	// Y, then down to Sort accounts (the seventh row) and RIGHT
-	a.input = presses(ui.Y, ui.Down, ui.Down, ui.Down, ui.Down, ui.Down, ui.Down, ui.Right, ui.B)
+	// Y, then down to Sort accounts (the eighth row) and RIGHT
+	a.input = presses(ui.Y, ui.Down, ui.Down, ui.Down, ui.Down, ui.Down, ui.Down, ui.Down, ui.Right, ui.B)
 	a.run()
 	if !a.cfg.byName() || !loadSettings(dir).byName() {
 		t.Fatalf("sort not saved: %+v", a.cfg)
@@ -170,5 +178,54 @@ func TestJump(t *testing.T) {
 	}
 	if jump(titles, 2, true, false) != 5 || jump(titles, 2, false, false) != 0 || jump(nil, 0, true, true) != 0 {
 		t.Error("imported order goes to the ends")
+	}
+}
+
+// Changing Sort accounts keeps the same account selected, so Rename and
+// Remove in Options still name the account chosen in the list.
+func TestSortKeepsSelection(t *testing.T) {
+	scr, _ := lookScreen(t)
+	a := &app{scr: scr, dir: t.TempDir(), accts: []Account{lookAccts[1], lookAccts[0]}} // router admin first
+	// Y, down to Sort accounts, RIGHT, then B twice
+	a.input = presses(ui.Y, ui.Down, ui.Down, ui.Down, ui.Down, ui.Down, ui.Down, ui.Down, ui.Right, ui.B, ui.B)
+	a.run()
+	if !a.cfg.byName() {
+		t.Fatal("not sorted by name")
+	}
+	if a.list.Sel != 1 || a.accts[a.index(a.list.Sel)].Name != "router admin" {
+		t.Fatalf("selection moved to row %d", a.list.Sel)
+	}
+}
+
+// Options › Pin seals the change in the vault, lists the account first and
+// keeps it selected; the row then offers Unpin.
+func TestPin(t *testing.T) {
+	scr, _ := lookScreen(t)
+	dir := t.TempDir()
+	dev := []byte("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
+	a := &app{scr: scr, dir: dir, devkey: dev, code: "UDLRABXY", accts: append([]Account(nil), lookAccts...)}
+	a.list.Sel = 1 // router admin
+	if got := a.options()[4].Label; got != "Pin router admin" {
+		t.Fatalf("row 5 is %q", got)
+	}
+	a.input = presses(ui.Y, ui.Down, ui.Down, ui.Down, ui.Down, ui.A, ui.B)
+	a.run()
+	items := a.items(time.Unix(0, 0))
+	if items[0].Label != "router admin" || items[0].Sub != "Pinned" || items[1].Sub != "alice" {
+		t.Fatalf("list: %+v", items)
+	}
+	if a.list.Sel != 0 {
+		t.Errorf("selection on row %d, not the pinned account", a.list.Sel)
+	}
+	if got := a.options()[4].Label; got != "Unpin router admin" {
+		t.Errorf("row 5 is %q", got)
+	}
+	saved, err := loadVault(filepath.Join(dir, "vault.enc"), dev, "UDLRABXY")
+	if err != nil || len(saved) != 2 || !saved[1].Pinned || saved[0].Pinned {
+		t.Fatalf("vault: %v %+v", err, saved)
+	}
+	// importing the same account again keeps the pin and adds nothing
+	if merged, n := Merge(saved, lookAccts); n != 0 || !merged[1].Pinned {
+		t.Errorf("merge: n=%d %+v", n, merged)
 	}
 }

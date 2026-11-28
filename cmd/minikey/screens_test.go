@@ -33,10 +33,13 @@ func TestScreens(t *testing.T) {
 		close(in) // screens that wait for input draw once and return
 		f(&app{scr: scr, input: in, accts: accts})
 	}
+	shot("0-empty", func(a *app) { a.accts = nil; a.empty() })
+	shot("0-unlocking", func(a *app) { a.wait("Unlocking…", func() {}) })
 	shot("1-code", func(a *app) { a.drawCode("Enter your unlock code", "That code didn't open the vault.", 4) })
 	shot("2-list", func(a *app) { a.drawList() })
 	shot("3-list-60s", func(a *app) { a.list.Sel = 1; a.drawList() }) // countdown follows the 60 s account
 	shot("4-detail", func(a *app) { a.list.Sel = 1; a.detail() })
+	shot("4-detail-no-issuer", func(a *app) { a.list.Sel = 2; a.detail() })
 	shot("5-options", func(a *app) { a.settings() })
 	shot("6-options-set", func(a *app) { a.cfg = Settings{LockMinutes: 10, HideNext: true, Sort: "name"}; a.settings() })
 	shot("6-options-end", func(a *app) {
@@ -46,4 +49,15 @@ func TestScreens(t *testing.T) {
 	shot("7-detail-no-next", func(a *app) { a.cfg.HideNext = true; a.detail() })
 	shot("8-list-by-name", func(a *app) { a.cfg.Sort = "name"; a.drawList() })
 	shot("9-list-search", func(a *app) { a.filter = "alice"; a.drawList() })
+	shot("10-list-pinned", func(a *app) {
+		a.accts = append([]Account(nil), accts...)
+		a.accts[2].Pinned = true
+		a.drawList()
+	})
+	shot("10-options-pinned", func(a *app) {
+		a.accts = append([]Account(nil), accts...)
+		a.accts[2].Pinned = true
+		a.input = presses(ui.Down, ui.Down, ui.Down, ui.Down) // to Unpin
+		a.settings()
+	})
 }

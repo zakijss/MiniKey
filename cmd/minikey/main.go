@@ -266,7 +266,7 @@ func (a *app) drawCode(title, msg string, n int) {
 	top := s.Header("MiniKey", title)
 	// one dot per press, empty rings for the minimum still to go
 	slots := max(n, minCode)
-	gap := 34
+	gap := 36 // half of it even, so every dot sits on the 2-pixel grid
 	x0 := ui.W/2 - (slots-1)*gap/2
 	cy := top + 70
 	for i := 0; i < slots; i++ {
@@ -396,7 +396,9 @@ func (a *app) wait(msg string, fn func()) {
 		s.Ring(float64(ui.W/2), cy, 40, 6, 1, ui.Line)
 		s.Ring(float64(ui.W/2), cy, 40, 6, frac, ui.Text)
 		s.TextCenter(ui.W/2, int(cy)+64, msg, ui.Heading, ui.Text)
-		s.TextCenter(ui.W/2, int(cy)+96, "This takes a few seconds: it's what keeps your codes safe.", ui.Small, ui.Muted)
+		for i, l := range ui.Wrap(ui.Small, "This takes a few seconds: it's what keeps your codes safe.", 520) {
+			s.TextCenter(ui.W/2, int(cy)+96+i*ui.LineHeight(ui.Small), l, ui.Small, ui.Muted)
+		}
 		s.Present()
 		select {
 		case <-done:
@@ -462,8 +464,9 @@ func (a *app) importNew(asked bool) {
 		}
 	}
 	merged, n := Merge(a.accts, add)
-	old := a.accts
+	old, k := a.accts, a.selKey()
 	a.accts = merged
+	defer a.reselect(k)
 	if !a.save() {
 		a.accts = old
 		return
@@ -502,6 +505,25 @@ func (a *app) view() []int { return matching(a.accts, order(a.accts, a.cfg.byNam
 // index is the position in a.accts of the account on row i of the list.
 func (a *app) index(i int) int { return a.view()[i] }
 
+// selKey is the key of the selected account, "" when none is.
+func (a *app) selKey() string {
+	if v := a.view(); a.list.Sel >= 0 && a.list.Sel < len(v) {
+		return a.accts[v[a.list.Sel]].key()
+	}
+	return ""
+}
+
+// reselect selects the account with key k again after the list's order
+// changed, so the selection stays on the same account.
+func (a *app) reselect(k string) {
+	for i, j := range a.view() {
+		if a.accts[j].key() == k {
+			a.list.Sel = i
+			return
+		}
+	}
+}
+
 func (a *app) items(now time.Time) []ui.Item {
 	v := a.view()
 	out := make([]ui.Item, len(v))
@@ -510,6 +532,9 @@ func (a *app) items(now time.Time) []ui.Item {
 		sub := ""
 		if x.Issuer != "" {
 			sub = x.Name
+		}
+		if x.Pinned {
+			sub = strings.TrimSuffix("Pinned · "+sub, " · ")
 		}
 		out[i] = ui.Item{Label: x.Title(), Sub: sub, Detail: Group(x.Code(now))}
 	}
@@ -630,7 +655,11 @@ func (a *app) detail() bool {
 		now := a.now()
 		left := x.Left(now)
 		s.Background()
-		top := s.Header(x.Title(), x.Name)
+		sub := x.Name
+		if x.Issuer == "" {
+			sub = "" // the title is the name already
+		}
+		top := s.Header(x.Title(), sub)
 		card := image.Rect(60, top+16, ui.W-60, ui.H-70)
 		s.Panel(card, 26)
 		cx := ui.W / 2
@@ -644,6 +673,9 @@ func (a *app) detail() bool {
 		if !a.cfg.HideNext {
 			next := x.Code(now.Add(time.Duration(left) * time.Second))
 			s.TextCenter(cx, card.Min.Y+190, "Next  "+Group(next), ui.Body, ui.Muted)
+		}
+		if n := len(a.view()); n > 1 {
+			s.TextCenter(cx, card.Max.Y-44, fmt.Sprintf("%d of %d", a.list.Sel+1, n), ui.Small, ui.Faint)
 		}
 		s.Footer(ui.Hint{Button: "UP/DOWN", Label: "Other accounts"}, ui.Hint{Button: "B", Label: "Back"})
 		s.Present()
@@ -719,11 +751,19 @@ func (a *app) empty() bool {
 // options is the Y menu's rows, built again after every change.
 func (a *app) options() []ui.Item {
 	x := a.accts[a.index(a.list.Sel)]
+	who := x.Name // which account, when the title is a service's
+	if x.Issuer == "" {
+		who = ""
+	}
 	items := []ui.Item{
 		{Label: "Import codes", Sub: "From a .txt export on the card", Chevron: true},
 		{Label: "Change unlock code", Chevron: true},
 		{Label: "Rename " + x.Title(), Sub: "The name the list shows", Chevron: true},
-		{Label: "Remove " + x.Title(), Sub: x.Name, Chevron: true},
+		{Label: "Remove " + x.Title(), Sub: who, Chevron: true},
+		{Label: "Pin " + x.Title(), Sub: "Lists it first"},
+	}
+	if x.Pinned {
+		items[4] = ui.Item{Label: "Unpin " + x.Title(), Sub: "Lists it with the others"}
 	}
 	items = append(items, settingRows(a.cfg)...)
 	return append(items, ui.AppearanceItem())
@@ -787,12 +827,13 @@ func (a *app) settings() bool {
 		}
 		switch {
 		case it.Value != nil:
-			old := a.cfg
+			old, k := a.cfg, a.selKey()
 			a.setCfg(a.cfg.change(it.Value, d))
 			if err := saveSettings(a.dir, a.cfg); err != nil {
 				a.setCfg(old)
 				a.scr.Notice(a.input, "Couldn't save", err.Error()+". Check that the card has free space.")
 			}
+			a.reselect(k) // a new order keeps the same account selected
 		case ev.Button != ui.A:
 			l.Handle(ev)
 			continue
@@ -830,15 +871,11 @@ func (a *app) option(i int) {
 	case 2:
 		j := a.index(a.list.Sel)
 		name, ok := a.scr.Prompt(a.input, "Rename account", a.accts[j].Title(), "the service's name", false)
+		name = strings.TrimSpace(name)
 		if !ok || a.stale() || name == "" || name == a.accts[j].Title() {
 			return
 		}
-		old := a.accts
-		a.accts = slices.Clone(old)
-		a.accts[j].Issuer = name
-		if !a.save() {
-			a.accts = old
-		}
+		a.edit(j, func(x *Account) { x.Issuer = name })
 	case 3:
 		j := a.index(a.list.Sel)
 		x := a.accts[j]
@@ -850,5 +887,19 @@ func (a *app) option(i int) {
 		if !a.save() {
 			a.accts = old
 		}
+	case 4:
+		a.edit(a.index(a.list.Sel), func(x *Account) { x.Pinned = !x.Pinned })
 	}
+}
+
+// edit changes account j and seals the vault, putting it back if that
+// fails. The selection stays on the account wherever it moves to.
+func (a *app) edit(j int, fn func(*Account)) {
+	old, k := a.accts, a.selKey()
+	a.accts = slices.Clone(old)
+	fn(&a.accts[j])
+	if !a.save() {
+		a.accts = old
+	}
+	a.reselect(k)
 }

@@ -25,6 +25,8 @@ type Account struct {
 	Algo   string `json:"algo"`   // SHA1, SHA256 or SHA512
 	Digits int    `json:"digits"`
 	Period int    `json:"period"`
+	// Pinned accounts are listed first, in either sort order.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // Title is what the list shows first: the issuer, or the account name.
