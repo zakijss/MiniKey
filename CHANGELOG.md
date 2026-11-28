@@ -13,7 +13,7 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
-- Mozilla's root certificates as of 23 November 2026, for the clock check (MiniDeck 1.3.1).
+- Mozilla's root certificates as of 23 November 2026, for the clock check (MiniDeck 1.3.2).
 
 ### Fixed
 
