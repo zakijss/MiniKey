@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-28
+
 ### Added
 
 - Options pins the selected account to the top of the list, in either sort order, and unpins it. The pin is kept in the vault, and importing the account again keeps it.
@@ -75,7 +77,8 @@ All notable changes are listed here. The format follows
 
 - The first release: `otpauth://` imports, a button unlock code with lockout, the device key, clock correction, and options for the auto-lock time, showing the next code and sorting accounts by name.
 
-[Unreleased]: https://github.com/zakijss/MiniKey/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/zakijss/MiniKey/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/zakijss/MiniKey/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/zakijss/MiniKey/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/zakijss/MiniKey/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/zakijss/MiniKey/compare/v1.0.2...v1.1.0
