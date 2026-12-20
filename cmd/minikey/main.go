@@ -791,7 +791,7 @@ func (a *app) options() []ui.Item {
 		items[4] = ui.Item{Label: "Unpin " + x.Title(), Sub: "Lists it with the others"}
 	}
 	items = append(items, settingRows(a.cfg)...)
-	return append(items, ui.AppearanceItem(), ui.AnalyticsItem(appName))
+	return append(items, ui.AboutItem(appName), ui.AppearanceItem(), ui.AnalyticsItem(appName))
 }
 
 // settings is the Y menu; false means exit: it, or a dialog opened from
@@ -867,6 +867,8 @@ func (a *app) settings() bool {
 			a.scr.Appearance(a.input)
 		case it.Label == "Usage data":
 			a.scr.Analytics(a.input, appName)
+		case it.Label == "About":
+			a.scr.About(a.input, appName)
 		default:
 			a.option(l.Sel)
 			return !a.stale()
