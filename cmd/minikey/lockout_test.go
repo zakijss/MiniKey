@@ -96,8 +96,9 @@ func TestLockoutClockJumps(t *testing.T) {
 	}
 }
 
-// A wrong code is on the card before the next try, and the right one
-// clears it.
+// A wrong code is recorded, beside the device key and not on the card,
+// before the next try, and the right one clears it. A record an older
+// version left on the card is taken over and removed.
 func TestUnlockCounts(t *testing.T) {
 	scr, _ := lookScreen(t)
 	dir := t.TempDir()
@@ -106,7 +107,9 @@ func TestUnlockCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &app{scr: scr, dir: dir, devkey: dev}
-	lockPath := filepath.Join(dir, "lockout.json")
+	t.Setenv("MINIDECK_DEVKEY", filepath.Join(t.TempDir(), "minideck.key"))
+	lockPath := lockoutPath()
+	onCard := filepath.Join(dir, "lockout.json")
 	// the count on the card while the vault is checked: the try is counted
 	// before, so switching off during the slow check doesn't escape it
 	var during []int
@@ -145,6 +148,17 @@ func TestUnlockCounts(t *testing.T) {
 	}
 	if _, err := os.Stat(lockPath); !os.IsNotExist(err) {
 		t.Errorf("count kept after the right code: %v", err)
+	}
+	// two wrong codes an older version recorded on the card still count
+	if err := (lockout{Fails: 2}).save(onCard); err != nil {
+		t.Fatal(err)
+	}
+	a.input = presses(ui.Up, ui.Down, ui.Left, ui.Right, ui.A, ui.B, ui.Start)
+	if !a.unlock(filepath.Join(dir, "vault.enc")) || during[3] != 3 {
+		t.Errorf("card record not taken over: counted during the check: %v", during)
+	}
+	if _, err := os.Stat(onCard); !os.IsNotExist(err) {
+		t.Errorf("card record left behind: %v", err)
 	}
 }
 

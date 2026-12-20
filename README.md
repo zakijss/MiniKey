@@ -9,7 +9,7 @@
 Your 2FA codes (TOTP) on a Miyoo Mini Plus, sealed with the device key and a code you press on the buttons. Part of [MiniDeck](https://github.com/zakijss/MiniDeck).
 
 - Imports `otpauth://` links exported from Ente Auth, Aegis or 2FAS, then erases the plain file.
-- An unlock code of 6 to 16 presses of the d-pad and A, B, X, Y, with growing waits after wrong codes, kept across restarts.
+- An unlock code of 6 to 16 presses of the d-pad and A, B, X, Y, with growing waits after wrong codes, kept across restarts in internal storage (not on the card, where the record could be deleted).
 - Locks itself after three minutes untouched, even with a dialog or the keyboard left open.
 - Corrects the codes when the device's clock is off, checked against an HTTPS server.
 

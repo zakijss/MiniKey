@@ -5,21 +5,29 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/zakijss/minideck/atomicfile"
+	"github.com/zakijss/minideck/secrets"
 )
 
 // After three wrong codes each try earns a wait, doubling from 5 s up to
-// maxWait. The count and the end of the wait are kept on the card, so
-// closing and reopening MiniKey doesn't start them again.
+// maxWait. The count and the end of the wait are kept in internal storage,
+// beside the device key, so closing and reopening MiniKey doesn't start
+// them again, and neither does deleting a file on the card.
 
 const (
 	freeTries = 3
 	maxFails  = freeTries + 6
 	maxWait   = 5 * time.Second << (maxFails - freeTries)
 )
+
+// lockoutPath is where the record is kept.
+func lockoutPath() string {
+	return filepath.Join(filepath.Dir(secrets.DeviceKeyPath()), "minikey-lockout.json")
+}
 
 // failWait is the wait earned by the fails-th wrong code in a row.
 func failWait(fails int) time.Duration {

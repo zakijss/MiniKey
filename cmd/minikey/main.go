@@ -323,8 +323,17 @@ func (a *app) newCode(title string) (string, bool) {
 // next wait longer, and the count outlasts closing the app.
 func (a *app) unlock(vault string) bool {
 	msg := ""
-	lockPath := filepath.Join(a.dir, "lockout.json")
+	lockPath := lockoutPath()
 	lk := loadLockout(lockPath, readClock())
+	// Before 1.3.2 the record was on the card: keep the worse of the two.
+	old := filepath.Join(a.dir, "lockout.json")
+	if o := loadLockout(old, readClock()); o.Fails > lk.Fails {
+		lk = o
+		if err := lk.save(lockPath); err != nil {
+			log.Printf("lockout: %v", err)
+		}
+	}
+	os.Remove(old)
 	for {
 		if left := lk.remaining(readClock()); left > 0 {
 			a.lockedOut(left)
