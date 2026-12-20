@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/zakijss/minideck/analytics"
 	"github.com/zakijss/minideck/appdir"
 	"github.com/zakijss/minideck/secrets"
 	"github.com/zakijss/minideck/tnet"
@@ -164,6 +165,9 @@ func span(d time.Duration) string {
 	return fmt.Sprintf("%d h %d min", m/60, m%60)
 }
 
+// appName is the app's name in usage data (see minideck/analytics).
+const appName = "MiniKey"
+
 func main() {
 	version.Flag("minikey")
 	version.Note("minikey")
@@ -172,6 +176,8 @@ func main() {
 		log.Fatal(err)
 	}
 	defer scr.Close()
+	analytics.Start(appName)
+	defer analytics.Close()
 	a := &app{scr: scr, dir: appdir.Dir()}
 	a.setCfg(loadSettings(a.dir))
 	a.input = a.watch(ui.Input())
@@ -193,7 +199,8 @@ func main() {
 		return
 	}
 
-	go a.checkClock() // while the code is typed
+	scr.AskAnalytics(a.input, appName) // before the vault is opened
+	go a.checkClock()                  // while the code is typed
 	vault := filepath.Join(a.dir, "vault.enc")
 	if _, err := os.Stat(vault); os.IsNotExist(err) {
 		if !scr.Confirm(a.input, "MiniKey", "Choose an unlock code: 6 to 16 presses of the d-pad and A, B, X, Y. Longer is safer; 10 or more is best.", "Set code") {
@@ -546,6 +553,7 @@ func (a *app) run() {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
+		analytics.Screen("Codes")
 		if a.stale() {
 			return
 		}
@@ -766,7 +774,7 @@ func (a *app) options() []ui.Item {
 		items[4] = ui.Item{Label: "Unpin " + x.Title(), Sub: "Lists it with the others"}
 	}
 	items = append(items, settingRows(a.cfg)...)
-	return append(items, ui.AppearanceItem())
+	return append(items, ui.AppearanceItem(), ui.AnalyticsItem(appName))
 }
 
 // settings is the Y menu; false means exit: it, or a dialog opened from
@@ -775,6 +783,7 @@ func (a *app) options() []ui.Item {
 // that change a setting step with A and RIGHT, back with LEFT, and the menu
 // stays open; the others close it.
 func (a *app) settings() bool {
+	analytics.Screen("Settings")
 	l := ui.List{Items: a.options()}
 	last := time.Now()
 	tick := time.NewTicker(time.Second)
@@ -839,6 +848,8 @@ func (a *app) settings() bool {
 			continue
 		case it.Label == "Appearance":
 			a.scr.Appearance(a.input)
+		case it.Label == "Usage data":
+			a.scr.Analytics(a.input, appName)
 		default:
 			a.option(l.Sel)
 			return !a.stale()

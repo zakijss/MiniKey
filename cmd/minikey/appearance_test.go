@@ -60,16 +60,16 @@ func TestSelectOpensAppearance(t *testing.T) {
 	wantLookChanged(t, start, path)
 }
 
-// Options ends with Appearance, and choosing it opens the screen.
+// Options ends with Appearance and Usage data, and choosing it opens the screen.
 func TestOptionsOpenAppearance(t *testing.T) {
 	scr, path := lookScreen(t)
 	start := ui.CurrentAppearance()
 	a := &app{scr: scr, accts: lookAccts}
-	if items := a.options(); items[len(items)-1].Label != "Appearance" {
-		t.Fatalf("Options end with %+v", items[len(items)-1])
+	if items := a.options(); items[len(items)-2].Label != "Appearance" || items[len(items)-1].Label != "Usage data" {
+		t.Fatalf("Options end with %+v", items[len(items)-2:])
 	}
-	// UP from the first row wraps to the last
-	a.input = presses(ui.Y, ui.Up, ui.A, ui.Right, ui.B, ui.B)
+	// UP from the first row wraps to the last; Appearance is one above it
+	a.input = presses(ui.Y, ui.Up, ui.Up, ui.A, ui.Right, ui.B, ui.B)
 	a.run()
 	wantLookChanged(t, start, path)
 }
