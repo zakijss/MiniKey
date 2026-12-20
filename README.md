@@ -35,6 +35,8 @@ Copy the export into `App/MiniKey/` or the root of the card and open MiniKey; th
 
 The card alone opens nothing: the accounts need the key in the device's internal flash and your code. Keep your 2FA backups elsewhere too.
 
+To move the codes to another device, **Y > Back up with a passphrase** writes `App/MiniKey/minikey-backup.enc`, sealed with a passphrase you type (at least 10 characters) instead of the device key. Copy it into `App/MiniKey/` on the other device and choose **Import codes**. Anyone with that file and the passphrase can read your codes, so delete it once restored.
+
 ## Privacy
 
 Usage data is off unless you turn it on: MiniKey asks once on first run, and **Y > Usage data** changes it later. When on, it sends a random install ID (shared by the MiniDeck apps on the card), the app's name and version, the device model and Onion version, and which screens you open and for how long. It never sends accounts, issuers, codes, secrets or your unlock code. The server takes your country from the request and does not store your IP address. The data passes through Cloudflare on its way to the developer's server.

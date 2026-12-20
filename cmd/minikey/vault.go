@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/zakijss/minideck/atomicfile"
@@ -105,4 +106,61 @@ func shred(path string) error {
 		f.Close()
 	}
 	return os.Remove(path)
+}
+
+// A backup is the accounts sealed with a passphrase alone, not the device
+// key, so another device can open it. It is the vault's format otherwise:
+// `openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256` opens it
+// with the passphrase.
+const (
+	backupMagic = "MINIKEY-BACKUP-V1"
+	backupName  = "minikey-backup.enc"
+	minPass     = 10 // characters; the file can be attacked away from the device
+)
+
+// writeBackup seals accts with passphrase into path.
+func writeBackup(path, passphrase string, accts []Account) error {
+	pt, err := json.Marshal(vaultFile{Magic: backupMagic, Accounts: accts})
+	if err != nil {
+		return err
+	}
+	blob, err := secrets.Encrypt(pt, []byte(passphrase))
+	if err != nil {
+		return err
+	}
+	err = atomicfile.WriteChecked(path, blob, 0600)
+	if errors.Is(err, atomicfile.ErrReadBack) {
+		return errors.New("the card didn't store the backup correctly")
+	}
+	return err
+}
+
+// readBackup opens a backup; ErrWrongCode means the passphrase was wrong
+// (or the file isn't a backup).
+func readBackup(path, passphrase string) ([]Account, error) {
+	blob, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	pt, err := secrets.Decrypt(blob, []byte(passphrase))
+	if err != nil {
+		return nil, ErrWrongCode
+	}
+	var v vaultFile
+	if json.Unmarshal(pt, &v) != nil || v.Magic != backupMagic {
+		return nil, ErrWrongCode
+	}
+	return v.Accounts, nil
+}
+
+// findBackups lists the backups in dirs: regular files named backupName.
+func findBackups(dirs []string) []string {
+	var out []string
+	for _, d := range dirs {
+		p := filepath.Join(d, backupName)
+		if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() && fi.Size() <= 1<<20 && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }

@@ -518,14 +518,20 @@ func (a *app) save() bool {
 // kept beside it in a .skipped file, which isn't read again. With asked set, it also
 // says when there was nothing to import.
 func (a *app) importNew(asked bool) {
+	var add []Account
+	if asked { // a backup asks for its passphrase: not at every start
+		add = a.readBackups()
+		if a.stale() {
+			return
+		}
+	}
 	files := findExports(importDirs(a.dir))
-	if len(files) == 0 {
+	if len(files) == 0 && len(add) == 0 {
 		if asked {
-			a.scr.Notice(a.input, "Nothing to import", "Copy your export (a .txt file of otpauth:// links, such as Ente Auth's plain-text export) into App/MiniKey or the card's root folder, then choose Import again.")
+			a.scr.Notice(a.input, "Nothing to import", "Copy your export (a .txt file of otpauth:// links, such as Ente Auth's plain-text export) or a "+backupName+" into App/MiniKey or the card's root folder, then choose Import again.")
 		}
 		return
 	}
-	var add []Account
 	var done []string // exports read, safe to delete once sealed
 	skipped := 0
 	left := map[string][]string{} // the links of each export that were skipped
@@ -579,6 +585,67 @@ func (a *app) importNew(asked bool) {
 		body += " Couldn't delete every export: remove it from the card yourself."
 	}
 	a.scr.Notice(a.input, "Imported", body)
+}
+
+// askPass asks for a backup's passphrase on the keyboard; tests replace it.
+var askPass = func(a *app, title, hint string) (string, bool) {
+	return a.scr.Prompt(a.input, title, "", hint, true)
+}
+
+// readBackups opens the backups on the card, asking for each one's
+// passphrase until it opens or is cancelled.
+func (a *app) readBackups() []Account {
+	var out []Account
+	for _, f := range findBackups(importDirs(a.dir)) {
+		for {
+			p, ok := askPass(a, "Backup passphrase", "the passphrase "+filepath.Base(f)+" was made with")
+			if !ok || a.stale() {
+				break
+			}
+			var got []Account
+			var err error
+			a.wait("Opening backup…", func() { got, err = readBackup(f, p) })
+			if err == nil {
+				out = append(out, got...)
+				break
+			}
+			msg := "That passphrase didn't open the backup."
+			if err != ErrWrongCode {
+				msg = "Can't read the backup: " + err.Error()
+			}
+			a.scr.Notice(a.input, "Not restored", msg)
+			if err != ErrWrongCode || a.stale() {
+				break
+			}
+		}
+	}
+	return out
+}
+
+// backup writes the accounts to backupName in the app folder, sealed with a
+// passphrase typed twice, for moving them to another device.
+func (a *app) backup() {
+	p, ok := askPass(a, "Choose a backup passphrase", fmt.Sprintf("at least %d characters", minPass))
+	if !ok || a.stale() {
+		return
+	}
+	if len([]rune(p)) < minPass {
+		a.scr.Notice(a.input, "Too short", fmt.Sprintf("Use at least %d characters: the backup can be copied and tried away from this device.", minPass))
+		return
+	}
+	if p2, ok := askPass(a, "Enter the passphrase again", ""); !ok || a.stale() {
+		return
+	} else if p2 != p {
+		a.scr.Notice(a.input, "Not backed up", "The two passphrases didn't match.")
+		return
+	}
+	var err error
+	a.wait("Saving…", func() { err = writeBackup(filepath.Join(a.dir, backupName), p, a.accts) })
+	if err != nil {
+		a.scr.Notice(a.input, "Couldn't back up", err.Error()+". Check that the card has free space.")
+		return
+	}
+	a.scr.Notice(a.input, "Backed up", "Wrote App/MiniKey/"+backupName+", sealed with your passphrase only. Copy it into App/MiniKey on the other device and choose Import codes there. Anyone with the file and the passphrase can read your codes.")
 }
 
 // ---- the codes ----
@@ -817,7 +884,7 @@ func (a *app) titles() []string {
 
 // empty is shown while the vault has no accounts; false means exit.
 func (a *app) empty() bool {
-	a.scr.Message("MiniKey", "No codes yet. Copy your export (a .txt file of otpauth:// links) into App/MiniKey or the card's root folder, then press A to import it. MiniKey deletes the plain-text file afterwards.",
+	a.scr.Message("MiniKey", "No codes yet. Copy your export (a .txt file of otpauth:// links) or a "+backupName+" into App/MiniKey or the card's root folder, then press A to import it. MiniKey deletes the plain-text file afterwards.",
 		ui.Hint{Button: "A", Label: "Import"}, ui.Hint{Button: "B", Label: "Exit"})
 	for ev := range a.input {
 		if !ev.Pressed {
@@ -842,7 +909,7 @@ func (a *app) options() []ui.Item {
 		who = ""
 	}
 	items := []ui.Item{
-		{Label: "Import codes", Sub: "From a .txt export on the card", Chevron: true},
+		{Label: "Import codes", Sub: "From a .txt export or a backup on the card", Chevron: true},
 		{Label: "Change unlock code", Chevron: true},
 		{Label: "Rename " + x.Title(), Sub: "The name the list shows", Chevron: true},
 		{Label: "Remove " + x.Title(), Sub: who, Chevron: true},
@@ -852,6 +919,7 @@ func (a *app) options() []ui.Item {
 		items[4] = ui.Item{Label: "Unpin " + x.Title(), Sub: "Lists it with the others"}
 	}
 	items = append(items, settingRows(a.cfg)...)
+	items = append(items, ui.Item{Label: "Back up with a passphrase", Sub: "To move the codes to another device", Chevron: true})
 	return append(items, ui.AboutItem(appName), ui.AppearanceItem(), ui.AnalyticsItem(appName))
 }
 
@@ -930,6 +998,8 @@ func (a *app) settings() bool {
 			a.scr.Analytics(a.input, appName)
 		case it.Label == "About":
 			a.scr.About(a.input, appName)
+		case it.Label == "Back up with a passphrase":
+			a.backup()
 		default:
 			a.option(l.Sel)
 			return !a.stale()
