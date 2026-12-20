@@ -188,3 +188,11 @@ func Group(code string) string {
 	}
 	return code
 }
+
+// valid reports whether a is within the limits ParseURI keeps to, so its
+// code can be worked out (a zero period would divide by zero).
+func (a Account) valid() bool {
+	sec, err := decodeSecret(a.Secret)
+	return err == nil && len(sec) > 0 && a.Digits >= 6 && a.Digits <= 8 && a.Period >= 1 && a.Period <= 300 &&
+		(a.Algo == "SHA1" || a.Algo == "SHA256" || a.Algo == "SHA512")
+}

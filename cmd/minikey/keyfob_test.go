@@ -226,3 +226,21 @@ func TestImportKeepsSkippedLinks(t *testing.T) {
 		t.Errorf("read again at the next start: %v", again)
 	}
 }
+
+// Only accounts a link could make are taken from a backup.
+func TestAccountValid(t *testing.T) {
+	good := Account{Name: "a", Secret: "JBSWY3DPEHPK3PXP", Algo: "SHA1", Digits: 6, Period: 30}
+	if !good.valid() {
+		t.Fatal("a normal account refused")
+	}
+	for _, bad := range []func(*Account){
+		func(a *Account) { a.Period = 0 }, func(a *Account) { a.Digits = 12 },
+		func(a *Account) { a.Algo = "MD5" }, func(a *Account) { a.Secret = "!!" }, func(a *Account) { a.Secret = "" },
+	} {
+		a := good
+		bad(&a)
+		if a.valid() {
+			t.Errorf("taken: %+v", a)
+		}
+	}
+}

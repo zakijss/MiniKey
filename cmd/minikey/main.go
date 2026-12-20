@@ -13,6 +13,7 @@ import (
 	"image"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -139,7 +140,9 @@ func (a *app) checkClock(serverTime bool) bool {
 	if serverTime {
 		// The chain is verified below, once the server's Date is known.
 		// Nothing secret is sent and the body isn't read.
-		c = &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+		// No redirects: the chain is checked for the host asked, and an
+		// unverified answer must not send the check to another one.
+		c = &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{
 			TLSClientConfig:       &tls.Config{InsecureSkipVerify: true},
 			TLSHandshakeTimeout:   5 * time.Second,
 			ResponseHeaderTimeout: 5 * time.Second,
@@ -157,7 +160,8 @@ func (a *app) checkClock(serverTime bool) bool {
 			continue
 		}
 		if serverTime {
-			if err := verifyAt(resp, d); err != nil {
+			pu, _ := url.Parse(u) // the host asked, never one an answer named
+			if err := verifyAt(resp, pu.Hostname(), d); err != nil {
 				log.Printf("clock: %v", err)
 				continue
 			}
@@ -172,9 +176,9 @@ func (a *app) checkClock(serverTime bool) bool {
 	return false
 }
 
-// verifyAt checks the certificate chain of resp's server for its host name
-// at time at, which must not be before clockFloor.
-func verifyAt(resp *http.Response, at time.Time) error {
+// verifyAt checks the certificate chain of resp's server for host at time
+// at, which must not be before clockFloor.
+func verifyAt(resp *http.Response, host string, at time.Time) error {
 	if resp.TLS == nil || len(resp.TLS.PeerCertificates) == 0 {
 		return errors.New("no certificate")
 	}
@@ -186,7 +190,7 @@ func verifyAt(resp *http.Response, at time.Time) error {
 	for _, c := range certs[1:] {
 		inter.AddCert(c)
 	}
-	_, err := certs[0].Verify(x509.VerifyOptions{DNSName: resp.Request.URL.Hostname(), Roots: clockRoots, Intermediates: inter, CurrentTime: at})
+	_, err := certs[0].Verify(x509.VerifyOptions{DNSName: host, Roots: clockRoots, Intermediates: inter, CurrentTime: at})
 	return err
 }
 

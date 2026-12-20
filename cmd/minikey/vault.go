@@ -150,7 +150,8 @@ func readBackup(path, passphrase string) ([]Account, error) {
 	if json.Unmarshal(pt, &v) != nil || v.Magic != backupMagic {
 		return nil, ErrWrongCode
 	}
-	return v.Accounts, nil
+	// a backup comes from outside: keep only accounts a link could make
+	return slices.DeleteFunc(v.Accounts, func(a Account) bool { return !a.valid() }), nil
 }
 
 // findBackups lists the backups in dirs: regular files named backupName.
