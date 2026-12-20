@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/zakijss/minideck/ui"
 )
 
 func b32(s string) string {
@@ -46,8 +48,8 @@ func TestParseExport(t *testing.T) {
 		"not a link\n" +
 		"otpauth://totp/Plain?secret=JBSWY3DPEHPK3PXP&codeDisplay=%7B%22pinned%22%3Afalse%7D\n"
 	accts, skipped := ParseExport(text)
-	if skipped != 2 || len(accts) != 3 {
-		t.Fatalf("got %d accounts, %d skipped: %+v", len(accts), skipped, accts)
+	if len(skipped) != 2 || !strings.HasPrefix(skipped[0], "otpauth://hotp/Old") || len(accts) != 3 {
+		t.Fatalf("got %d accounts, skipped %q: %+v", len(accts), skipped, accts)
 	}
 	if a := accts[0]; a.Issuer != "GitHub" || a.Name != "alice" || a.Algo != "SHA1" || a.Digits != 6 || a.Period != 30 {
 		t.Errorf("github: %+v", a)
@@ -197,5 +199,30 @@ func TestParseURICodes(t *testing.T) {
 		if c := a.Code(time.Unix(1700000000, 0)); len(c) != a.Digits || a.Left(time.Now()) < 1 {
 			t.Errorf("%q: code %q, %d digits", raw, c, a.Digits)
 		}
+	}
+}
+
+// An export with a link MiniKey can't use is imported once: its codes go
+// to the vault, the link is kept in a .skipped file, and the plain export
+// is gone, so it isn't read again at the next start.
+func TestImportKeepsSkippedLinks(t *testing.T) {
+	scr, _ := lookScreen(t)
+	dir := t.TempDir()
+	t.Setenv("KEYFOB_IMPORT_DIRS", dir)
+	exp := filepath.Join(dir, "export.txt")
+	os.WriteFile(exp, []byte("otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP\notpauth://hotp/Old?secret=JBSWY3DPEHPK3PXP&counter=1\n"), 0o600)
+	a := &app{scr: scr, dir: dir, devkey: []byte("device key"), code: "UDLRAB", input: presses(ui.A)}
+	a.importNew(false)
+	if len(a.accts) != 1 {
+		t.Fatalf("accounts: %+v", a.accts)
+	}
+	if _, err := os.Stat(exp); !os.IsNotExist(err) {
+		t.Errorf("the export is still there: %v", err)
+	}
+	if b, _ := os.ReadFile(exp + ".skipped"); !strings.HasPrefix(string(b), "otpauth://hotp/Old") || strings.Contains(string(b), "GitHub") {
+		t.Errorf("skipped file: %q", b)
+	}
+	if again := findExports(importDirs(dir)); len(again) != 0 {
+		t.Errorf("read again at the next start: %v", again)
 	}
 }

@@ -102,8 +102,8 @@ func ParseURI(raw string) (Account, error) {
 
 // ParseExport reads every otpauth:// line of a plain-text export (Ente
 // Auth, Aegis, 2FAS and others write one URI per line). It returns the
-// accounts and how many links it had to skip.
-func ParseExport(text string) (accts []Account, skipped int) {
+// accounts and the links it had to skip.
+func ParseExport(text string) (accts []Account, skipped []string) {
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		i := strings.Index(line, "otpauth://")
@@ -112,7 +112,7 @@ func ParseExport(text string) (accts []Account, skipped int) {
 		}
 		a, err := ParseURI(line[i:])
 		if err != nil {
-			skipped++
+			skipped = append(skipped, line[i:])
 			continue
 		}
 		accts = append(accts, a)

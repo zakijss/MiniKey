@@ -453,7 +453,8 @@ func (a *app) save() bool {
 }
 
 // importNew adds any export it finds and deletes the plain-text file once
-// the vault holding its codes is safely written. With asked set, it also
+// the vault holding its codes is safely written. Links it can't use are
+// kept beside it in a .skipped file, which isn't read again. With asked set, it also
 // says when there was nothing to import.
 func (a *app) importNew(asked bool) {
 	files := findExports(importDirs(a.dir))
@@ -464,8 +465,9 @@ func (a *app) importNew(asked bool) {
 		return
 	}
 	var add []Account
-	var done []string // exports read in full, safe to delete once sealed
+	var done []string // exports read, safe to delete once sealed
 	skipped := 0
+	left := map[string][]string{} // the links of each export that were skipped
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
@@ -474,10 +476,9 @@ func (a *app) importNew(asked bool) {
 		}
 		got, sk := ParseExport(string(b))
 		add = append(add, got...)
-		skipped += sk
-		if sk == 0 {
-			done = append(done, f)
-		}
+		skipped += len(sk)
+		left[f] = sk
+		done = append(done, f)
 	}
 	merged, n := Merge(a.accts, add)
 	old, k := a.accts, a.selKey()
@@ -489,6 +490,13 @@ func (a *app) importNew(asked bool) {
 	}
 	var gone []string
 	for _, f := range done {
+		// what wasn't imported is kept first; if that fails, so is the export
+		if sk := left[f]; len(sk) > 0 {
+			if err := os.WriteFile(f+".skipped", []byte(strings.Join(sk, "\n")+"\n"), 0600); err != nil {
+				log.Printf("keep skipped links of %s: %v", f, err)
+				continue
+			}
+		}
 		if err := shred(f); err != nil {
 			log.Printf("delete %s: %v", f, err)
 			continue
@@ -501,7 +509,7 @@ func (a *app) importNew(asked bool) {
 	}
 	body += "."
 	if skipped > 0 {
-		body += fmt.Sprintf(" Skipped %d links that aren't time-based codes, and kept the export that has them.", skipped)
+		body += fmt.Sprintf(" Skipped %d links that aren't time-based codes; they are kept in a .skipped file beside the export.", skipped)
 	}
 	if len(gone) > 0 {
 		body += " Deleted the plain-text " + strings.Join(gone, ", ") + "."
