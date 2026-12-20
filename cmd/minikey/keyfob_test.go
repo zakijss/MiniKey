@@ -145,7 +145,7 @@ func TestClockNote(t *testing.T) {
 }
 
 func TestSpan(t *testing.T) {
-	for d, want := range map[time.Duration]string{40 * time.Second: "40 s", 12 * time.Minute: "12 min", 8 * time.Hour: "8 h", 8*time.Hour + 5*time.Minute: "8 h 5 min"} {
+	for d, want := range map[time.Duration]string{40 * time.Second: "40 s", 12 * time.Minute: "12 min", 8 * time.Hour: "8 h", 8*time.Hour + 5*time.Minute: "8 h 5 min", 10 * 24 * time.Hour: "10 days"} {
 		if got := span(d); got != want {
 			t.Errorf("span(%v) = %q, want %q", d, got, want)
 		}

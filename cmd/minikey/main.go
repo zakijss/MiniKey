@@ -6,6 +6,9 @@ package main
 
 import (
 	"cmp"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
 	"image"
 	"log"
@@ -113,11 +116,36 @@ func (a *app) now() time.Time {
 	return time.Now()
 }
 
+// clockURLs are the HTTPS servers checkClock asks, in turn.
+var clockURLs = []string{"https://www.google.com/generate_204", "https://cloudflare.com/cdn-cgi/trace"}
+
+// clockFloor: no correct time can be earlier than this release.
+var clockFloor = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+
+// clockRoots are the roots a certificate is checked against at the
+// server's time (nil: the system's, or Go's fallback copy); tests set it.
+var clockRoots *x509.CertPool
+
 // checkClock compares the device clock with the Date header of an HTTPS
-// server (certificates checked), without changing the system clock.
-func (a *app) checkClock() {
+// server (certificates checked), without changing the system clock. It
+// reports whether a server answered.
+//
+// With serverTime set (the device clock is years off, so every certificate
+// would look not yet valid) the certificate chain is checked at the time
+// the server reports instead, as MiniTop's clocksync does, and that time
+// must not be before clockFloor.
+func (a *app) checkClock(serverTime bool) bool {
 	c := tnet.Client(4 * time.Second)
-	for _, u := range []string{"https://www.google.com/generate_204", "https://cloudflare.com/cdn-cgi/trace"} {
+	if serverTime {
+		// The chain is verified below, once the server's Date is known.
+		// Nothing secret is sent and the body isn't read.
+		c = &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+			TLSClientConfig:       &tls.Config{InsecureSkipVerify: true},
+			TLSHandshakeTimeout:   5 * time.Second,
+			ResponseHeaderTimeout: 5 * time.Second,
+		}}
+	}
+	for _, u := range clockURLs {
 		t0 := time.Now()
 		resp, err := c.Get(u)
 		if err != nil {
@@ -128,13 +156,38 @@ func (a *app) checkClock() {
 		if err != nil {
 			continue
 		}
+		if serverTime {
+			if err := verifyAt(resp, d); err != nil {
+				log.Printf("clock: %v", err)
+				continue
+			}
+		}
 		// Date has whole seconds: take the middle of that second, and of
 		// the round trip.
 		local := t0.Add(time.Since(t0) / 2)
 		a.skew.Store(int64(d.Add(500 * time.Millisecond).Sub(local)))
 		a.checked.Store(true)
-		return
+		return true
 	}
+	return false
+}
+
+// verifyAt checks the certificate chain of resp's server for its host name
+// at time at, which must not be before clockFloor.
+func verifyAt(resp *http.Response, at time.Time) error {
+	if resp.TLS == nil || len(resp.TLS.PeerCertificates) == 0 {
+		return errors.New("no certificate")
+	}
+	if at.Before(clockFloor) {
+		return fmt.Errorf("server time %s is before %s", at.Format(time.DateOnly), clockFloor.Format(time.DateOnly))
+	}
+	certs := resp.TLS.PeerCertificates
+	inter := x509.NewCertPool()
+	for _, c := range certs[1:] {
+		inter.AddCert(c)
+	}
+	_, err := certs[0].Verify(x509.VerifyOptions{DNSName: resp.Request.URL.Hostname(), Roots: clockRoots, Intermediates: inter, CurrentTime: at})
+	return err
 }
 
 // clockNote is shown under the title when the clock was corrected.
@@ -157,6 +210,8 @@ func span(d time.Duration) string {
 		return fmt.Sprintf("%d s", int(d.Round(time.Second).Seconds()))
 	case d < time.Hour:
 		return fmt.Sprintf("%d min", int(d.Round(time.Minute).Minutes()))
+	case d >= 48*time.Hour: // a clock that was never set
+		return fmt.Sprintf("%d days", int(d.Hours()/24))
 	}
 	m := int(d.Round(time.Minute).Minutes())
 	if m%60 == 0 {
@@ -184,9 +239,13 @@ func main() {
 	exit := ui.Hint{Button: "B", Label: "Exit"}
 
 	if time.Now().Year() < 2025 {
-		scr.Message("MiniKey", "The clock isn't set, so codes would be wrong. Turn on Tweaks › System › Date and time › Set automatically via the internet, connect to Wi-Fi, then open MiniKey again.", exit)
-		waitExit(a.input)
-		return
+		// Over Wi-Fi the clock can be corrected (for the codes only).
+		scr.Alert("MiniKey", "Checking the clock…")
+		if !a.checkClock(true) {
+			scr.Message("MiniKey", "The clock isn't set, so codes would be wrong. Turn on Tweaks › System › Date and time › Set automatically via the internet, connect to Wi-Fi, then open MiniKey again.", exit)
+			waitExit(a.input)
+			return
+		}
 	}
 	if err := secrets.EnsureDeviceKey(); err != nil {
 		log.Printf("device key: %v", err)
@@ -200,7 +259,9 @@ func main() {
 	}
 
 	scr.AskAnalytics(a.input, appName) // before the vault is opened
-	go a.checkClock()                  // while the code is typed
+	if !a.checked.Load() {
+		go a.checkClock(false) // while the code is typed
+	}
 	vault := filepath.Join(a.dir, "vault.enc")
 	if _, err := os.Stat(vault); os.IsNotExist(err) {
 		if !scr.Confirm(a.input, "MiniKey", "Choose an unlock code: 6 to 16 presses of the d-pad and A, B, X, Y. Longer is safer; 10 or more is best.", "Set code") {

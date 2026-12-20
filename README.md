@@ -11,7 +11,7 @@ Your 2FA codes (TOTP) on a Miyoo Mini Plus, sealed with the device key and a cod
 - Imports `otpauth://` links exported from Ente Auth, Aegis or 2FAS, then erases the plain file. Links it can't use (counter-based codes, for one) are kept beside it in a `.skipped` file.
 - An unlock code of 6 to 16 presses of the d-pad and A, B, X, Y, with growing waits after wrong codes, kept across restarts in internal storage (not on the card, where the record could be deleted).
 - Locks itself after three minutes untouched, even with a dialog or the keyboard left open.
-- Corrects the codes when the device's clock is off, checked against an HTTPS server.
+- Corrects the codes when the device's clock is off, checked against an HTTPS server. A clock that was never set (before 2025) is checked at start; without Wi-Fi MiniKey asks you to set it.
 
 <p align="center"><img src="docs/desk.jpg" alt="Close up: a white Miyoo Mini Plus on a steel stand asking for its unlock code in MiniKey, in a bank vault, a pocket watch beside it" width="100%"></p>
 
