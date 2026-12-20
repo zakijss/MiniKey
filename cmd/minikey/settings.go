@@ -26,6 +26,9 @@ type Settings struct {
 	HideNext bool `json:"hide_next,omitempty"`
 	// Sort is "name" (A to Z) or "" (the order they were imported in).
 	Sort string `json:"sort,omitempty"`
+	// NoClockCheck turns off checking the clock against the internet, for
+	// those who keep it right another way (default on).
+	NoClockCheck bool `json:"no_clock_check,omitempty"`
 }
 
 // lockChoices are the auto-lock times Options offers, in minutes.
@@ -100,9 +103,10 @@ func step(i, d, n int) int { return ((i+d)%n + n) % n }
 
 // The value rows in Options, after the action rows.
 const (
-	rowLock = "lock"
-	rowNext = "next"
-	rowSort = "sort"
+	rowLock  = "lock"
+	rowNext  = "next"
+	rowSort  = "sort"
+	rowClock = "clock"
 )
 
 // settingRows are the rows in Options that change a setting: A and RIGHT
@@ -118,7 +122,11 @@ func settingRows(s Settings) []ui.Item {
 	if s.byName() {
 		sorted.Detail, sorted.Sub = "Name", "A to Z, by service"
 	}
-	return []ui.Item{lock, next, sorted}
+	clock := ui.Item{Label: "Clock check", Icon: "wifi", Value: rowClock, Detail: "On", Sub: "Codes follow internet time if the clock is off"}
+	if s.NoClockCheck {
+		clock.Detail, clock.Sub = "Off", "The device clock is trusted as it is"
+	}
+	return []ui.Item{lock, next, sorted, clock}
 }
 
 // change steps the setting on row by d (1 or -1) and returns the result.
@@ -140,6 +148,8 @@ func (s Settings) change(row any, d int) Settings {
 		} else {
 			s.Sort = "name"
 		}
+	case rowClock:
+		s.NoClockCheck = !s.NoClockCheck
 	}
 	return s
 }

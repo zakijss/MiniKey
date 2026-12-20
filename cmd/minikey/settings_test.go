@@ -78,8 +78,15 @@ func TestSettingsChange(t *testing.T) {
 	if !s.byName() || s.change(rowSort, -1).byName() {
 		t.Error("Sort accounts didn't switch")
 	}
-	rows := settingRows(Settings{LockMinutes: 10, HideNext: true, Sort: "name"})
-	if rows[0].Detail != "10 min" || rows[1].Detail != "Hidden" || rows[2].Detail != "Name" {
+	s = Settings{}.change(rowClock, 1)
+	if !s.NoClockCheck || s.change(rowClock, -1).NoClockCheck {
+		t.Error("Clock check didn't switch")
+	}
+	if settingRows(Settings{})[3].Detail != "On" {
+		t.Error("Clock check isn't on by default")
+	}
+	rows := settingRows(Settings{LockMinutes: 10, HideNext: true, Sort: "name", NoClockCheck: true})
+	if rows[0].Detail != "10 min" || rows[1].Detail != "Hidden" || rows[2].Detail != "Name" || rows[3].Detail != "Off" {
 		t.Errorf("rows: %+v", rows)
 	}
 }

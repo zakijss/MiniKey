@@ -238,7 +238,7 @@ func main() {
 	a.input = a.watch(ui.Input())
 	exit := ui.Hint{Button: "B", Label: "Exit"}
 
-	if time.Now().Year() < 2025 {
+	if !a.cfg.NoClockCheck && time.Now().Year() < 2025 {
 		// Over Wi-Fi the clock can be corrected (for the codes only).
 		scr.Alert("MiniKey", "Checking the clock…")
 		if !a.checkClock(true) {
@@ -259,7 +259,7 @@ func main() {
 	}
 
 	scr.AskAnalytics(a.input, appName) // before the vault is opened
-	if !a.checked.Load() {
+	if !a.cfg.NoClockCheck && !a.checked.Load() {
 		go a.checkClock(false) // while the code is typed
 	}
 	vault := filepath.Join(a.dir, "vault.enc")
