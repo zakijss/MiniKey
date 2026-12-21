@@ -6,6 +6,23 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Usage data, off unless you turn it on: asked once on first run, with a row in the Y menu to change it. When on, it sends a random install ID, the app's name and version, the device model and Onion version, and which screens you open and for how long. The data passes through Cloudflare; the server keeps the country and not your address. The README's Privacy section says the same.
+- An About screen (Options) with the release, device, Onion version and free memory.
+- Back up with a passphrase: the codes sealed with a passphrase you type, restored on another device through Import codes.
+- Options > Clock check, for a clock kept right another way.
+
+### Changed
+
+- A clock that was never set no longer stops MiniKey from opening: over Wi-Fi it is checked against an HTTPS server, at the server's time.
+- The wrong-code record is kept beside the device key instead of on the card, where deleting it reset the waits.
+- An export with a link MiniKey can't use is imported once; the link is kept in a .skipped file and the export erased.
+
+### Security
+
+- A restored backup keeps only accounts a setup link could make, and the clock check follows no redirect.
+
 ## [1.3.1] - 2026-12-07
 
 ### Fixed
